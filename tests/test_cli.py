@@ -28,7 +28,6 @@ def facts(**changes):
         "program": "rdy",
         "config": GOOD_CONFIG,
         "env_actor_ok": True,
-        "guard_registered": True,
         "hermes_md": False,
     }
     base.update(changes)
@@ -103,7 +102,8 @@ def test_doctor_env_and_passthrough_missing():
     assert code == 1
     assert "missing  RDY_ACTOR=agent:hermes in this profile's environment (.env)" in text
     assert "missing  RDY_ACTOR in terminal.env_passthrough" in text
-    assert "count as yours" in text
+    assert lines[-1] == ("Until both RDY_ACTOR lines are in place, rdy may take commands from "
+                         "the agent's terminal as yours.")
 
 
 def test_doctor_passthrough_as_text():
@@ -112,7 +112,7 @@ def test_doctor_passthrough_as_text():
     assert code == 0
 
 
-def test_doctor_guard_not_loaded():
+def test_doctor_plugin_not_enabled():
     config = dict(GOOD_CONFIG, plugins={"enabled": ["rdy"], "disabled": ["rdy"]})
     lines, code = cli.doctor_lines(facts(config=config))
     assert code == 1 and any("hermes plugins enable rdy" in line for line in lines)
@@ -167,8 +167,43 @@ def test_printed_line_keeps_the_placeholder_in_a_shell():
 
 
 def test_handler_without_subcommand_exits_2(capsys):
-    handler = cli.make_handler(lambda: "rdy", lambda: True)
+    handler = cli.make_handler(lambda: "rdy")
     with pytest.raises(SystemExit) as stop:
         handler(type("Args", (), {"rdy_command": None})())
     assert stop.value.code == 2
     assert "hermes rdy doctor" in capsys.readouterr().out
+
+
+def test_an_empty_actor_setting_leaves_rdy_actor_out():
+    config = dict(GOOD_CONFIG, terminal={}, mcp_servers={"rdy": {
+        "command": "rdy", "args": ["mcp", "--project", "${workspaceFolder}"]}})
+    lines, code = cli.doctor_lines(facts(config=config, actor="", env_actor_ok=False))
+    assert code == 0
+    assert not any("RDY_ACTOR=" in line or "env_passthrough" in line for line in lines)
+    lines, _ = cli.setup_lines("rdy", None, None, "")
+    text = "\n".join(lines)
+    assert "RDY_ACTOR" not in text and "--env" not in text
+
+
+def test_the_printed_line_quotes_an_actor_of_any_form():
+    lines, _ = cli.setup_lines("rdy", None, None, "agent:a b")
+    assert any("--env 'RDY_ACTOR=agent:a b' " in line for line in lines)
+
+
+NO_ACTOR = ("the actor setting is empty: the plugin sets no RDY_ACTOR, and rdy takes a "
+            "terminal command without it as yours")
+
+
+@pytest.mark.parametrize("config", [GOOD_CONFIG, dict(GOOD_CONFIG, mcp_servers={})])
+def test_doctor_does_not_say_all_set_with_an_empty_actor(config):
+    lines, code = cli.doctor_lines(facts(config=config, actor=""))
+    assert f"  warn     {NO_ACTOR}" in lines
+    assert not any(line.startswith("All set") for line in lines)
+    assert "the actor setting is empty" in lines[-1].lower()
+    assert "without RDY_ACTOR as yours." in lines[-1]
+    assert code == (0 if config is GOOD_CONFIG else 1)
+
+
+def test_setup_says_what_rdy_takes_a_command_without_the_name_for():
+    lines, _ = cli.setup_lines("rdy", None, None)
+    assert lines[-1] == "agent name as the MCP server. rdy takes a command without that name as yours."

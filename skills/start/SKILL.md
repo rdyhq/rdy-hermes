@@ -14,7 +14,8 @@ metadata:
 # Start with rdy
 
 rdy keeps what a team intends and decided. You read and write it through rdy's
-MCP tools (shown to you as `mcp__rdy__rdy_<name>`). Only the person approves.
+MCP tools (shown to you as `mcp__rdy__rdy_<name>`). rdy's own instructions say
+what you may do; call `rdy_instructions`.
 
 ## Steps
 
@@ -26,27 +27,17 @@ MCP tools (shown to you as `mcp__rdy__rdy_<name>`). Only the person approves.
    - If there is no rdy project, ask: "Make an rdy project in this folder (rdy init)?"
      Run `rdy init` only after a yes.
    - Then ask the person to type `/reload-mcp`, so the rdy server opens the new project.
-3. Add rdy's note for agents. Ask: "rdy setup adds a three-line note at the top of
-   CLAUDE.md and AGENTS.md that tells agents to call rdy_instructions. Add it?"
+3. Add rdy's note for agents. Ask: "rdy setup makes your own empty rules project if
+   you have none, and adds a three-line note at the top of CLAUDE.md and AGENTS.md
+   that tells agents to call rdy_session and rdy_instructions. Run it?"
    Run `rdy setup` only after a yes.
    - If doctor warned about `.hermes.md`, Hermes loads that file instead of AGENTS.md.
      Ask before adding the same three lines at the top of `.hermes.md` too.
-4. Call `rdy_instructions` and follow its rules, with the one exception below.
-   Call `rdy_instructions` with `load` for the rulesets your tools need, and pass each
-   ruleset's `kungfu` value on every call to its tools. If a reply carries
-   `W_KUNGFU`, call `rdy_instructions` again and redo the call with the new value.
+4. Follow the numbered rdy steps in the system prompt to load the rules.
+   Hermes refuses a kungfu value in a tool_call when the tool's parameters do not
+   list it. Leave it out then, and go on when a reply warns that a call has no
+   kungfu value.
 5. Ask the person what the plan is about. Draft a first plan from their own topic,
    then follow `rdy:loop` from its step 2 to a proposal.
 
-## Only the person approves
-
-- Never approve, land, tag, answer, sign, publish, redact, dispute or resolve in rdy.
-  Never call `rdy auth token`, sign in or sign out.
-- Relays are off in this plugin. Do not use `--relayed-by`, `--evidence`,
-  `rdy_answer` or `rdy_resolve`, even though rdy's own instructions describe them.
-  The approval guard blocks them.
-- When a proposal is ready, show the person its id and version, and the exact command
-  to type in their own terminal: `rdy approve P-<id>@<n>`.
-- Never set RDY_ACTOR to anything but `agent:hermes`, and never clear it.
-- Never edit rdy's store files, its working copy or its rendered site by hand.
-- Never ask the person to paste a key, token or password.
+Never ask the person to paste a key, token or password.

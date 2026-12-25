@@ -1,22 +1,47 @@
 # rdy for Hermes Agent
 
-Plan with rdy from Hermes. The agent reads, writes and
-proposes. Only you approve.
+Plan with rdy from Hermes.
 
 rdy keeps what a team intends and decided, and gives it to people as a docs site
-and to agents as briefings and rules. This plugin connects a Hermes agent to rdy, teaches it the rdy loop, and blocks the agent's own approvals, so the approve command stays with you.
+and to agents as briefings and rules. This plugin is the connection between
+Hermes and rdy. It has no rules of its own about what the agent may do in rdy:
+rdy's own instructions say that, and the agent reads them with
+`rdy_instructions`.
+
+## Changed from 0.2.0
+
+0.2.0 blocked an agent's approvals, relays and some other acts in Hermes. 0.3.0
+blocks nothing: every call reaches rdy, and rdy decides. It decides from the actor
+it is told and from the project's authority policy.
+
+- The actor: the plugin tells rdy who is calling through `RDY_ACTOR`. rdy takes a
+  terminal command without `RDY_ACTOR` as yours.
+- The policy: it says what an agent may land without a person, and which people may
+  approve.
+- Relays: an agent can pass your answer on to rdy with your words as evidence, and
+  rdy records it as relayed. 0.2.0 blocked this. The policy has no setting that
+  turns it off.
+
+If you relied on the block, read rdy's `rdy:approvals` ruleset before you update.
 
 ## What you get
 
-- **An approval guard.** A `pre_tool_call` hook that blocks every rdy act only a
-  person may do: approve, land, tag, answer, sign, publish, redact, dispute,
-  resolve, hub sign-in, and signing-key changes. It blocks in every Hermes
-  approval mode, YOLO included. It never asks and never allows on its own.
+- **rdy's rules in every session.** With an rdy MCP server or the `stores`
+  setting, each new session's system prompt holds the steps to load rdy's rules,
+  and with `stores` the ruleset menu of each store. After a compaction, a resume
+  or a branch, a short note says what to do again.
 - **Two skills.** `rdy:start` sets up a first project. `rdy:loop` is the
-  day-to-day loop: read, write, clear tensions, propose, hand you the approve
-  command.
-- **`hermes rdy doctor` and `hermes rdy setup`.** Doctor checks the setup and
-  changes nothing. Setup prints the three things to add and writes nothing.
+  day-to-day loop: read, write, check tensions, propose.
+- **`hermes rdy doctor`, `setup` and `status`.** Doctor checks the setup and
+  changes nothing. Setup prints the three things to add and writes nothing;
+  `setup --apply` makes the changes after you say yes. Status shows what rdy says
+  is pending.
+- **Session pairing.** The plugin puts the Hermes session id on `rdy_session`
+  calls.
+- **`/rdy` in a session.** It shows the session id, the rulesets the plugin saw
+  and the cards rdy says are pending.
+- **The agent's name in the terminal.** Where Hermes allows it, the plugin gives
+  the agent's terminal processes `RDY_ACTOR`.
 
 The agent uses rdy's own MCP server, so it always gets rdy's current tools. The
 plugin adds no tools of its own.
@@ -27,6 +52,8 @@ plugin adds no tools of its own.
 - rdy 0.54.0 or newer, installed separately from rdy's official install page. The
   plugin never installs or downloads rdy.
 - Linux or macOS.
+- The `hermes rdy` commands need Hermes's default `plugins.isolation:
+  in_process`. With `host` they are not available.
 
 ## Install
 
@@ -45,11 +72,12 @@ plugin adds no tools of its own.
    hermes plugins enable rdy
    ```
 
-3. Check that it loaded: `hermes plugins list` shows rdy as enabled, with 1 hook.
+3. Check that it loaded: `hermes plugins list` shows rdy as enabled, with 5 hooks.
 
 ## Connect Hermes to rdy
 
-Run `hermes rdy setup`. It prints three things to add. Add them yourself:
+Run `hermes rdy setup`. It prints three things to add. You can add them
+yourself, or let [setup make the changes](#let-setup-make-the-changes).
 
 1. **The rdy MCP server.** In a folder that is already an rdy project (no
    project yet? run `rdy init` there first), run this line exactly as printed:
@@ -90,111 +118,216 @@ rdy for Hermes: doctor
   ok       --project '${workspaceFolder}' kept in the server's arguments
   ok       RDY_ACTOR=agent:hermes in this profile's environment (.env)
   ok       RDY_ACTOR in terminal.env_passthrough
-  ok       approval guard loaded
+  ok       rdy plugin enabled
+  note     stores setting not set: no ruleset menus in the system prompt
 
-All set. The agent can use rdy; only you approve.
+All set. The agent can use rdy.
 ```
 
 **Why steps 2 and 3 matter.** The MCP entry's `env` reaches only the MCP
 server. Steps 2 and 3 give the agent's terminal and code runs the same agent
-name. Without them, an rdy command the agent runs in its terminal counts as
-yours.
+name. rdy takes a terminal command without `RDY_ACTOR` as yours.
+
+### Let setup make the changes
+
+```
+hermes rdy setup --apply
+hermes rdy setup --apply --store /path/to/project
+```
+
+Run it in a terminal, inside an rdy project. It changes your Hermes config, so it
+refuses without a terminal. It lists every change and asks
+`Make these changes? [y/N]`. Only after you type yes does it:
+
+1. add rdy's MCP server with `hermes mcp add`, when there is none or it is turned
+   off (Hermes may offer a tool picker, and asks before it replaces an entry);
+2. set `RDY_ACTOR` in the profile's `.env` with `hermes config set`, replacing
+   any value there;
+3. add `RDY_ACTOR` to `terminal.env_passthrough`;
+4. with `--store`, add that store to the `stores` setting, or replace the store
+   of the same name. `--store` takes an rdy project folder or a command.
+
+Then it runs doctor. If a step fails, it stops and says what was done and what
+was not. It does not enable or disable the plugin, change any Hermes approval
+setting or write a password, key or token. It does not install rdy or run `rdy init`.
 
 ## First run
 
 1. Open Hermes in your project folder and ask it to start with rdy.
-2. The agent loads `rdy:start` and runs `hermes rdy doctor`.
+2. The agent loads `rdy:start` and runs `hermes rdy doctor`. The skill and doctor
+   may come before rdy's rules are loaded.
 3. It asks before `rdy init` makes an rdy project, then asks you to type
    `/reload-mcp`.
-4. It asks before `rdy setup` adds a three-line note at the top of `CLAUDE.md` and
-   `AGENTS.md`. The note tells agents to call `rdy_instructions`.
-5. It drafts a first plan from your topic and proposes it.
+4. It asks before `rdy setup`, which makes your own empty rules project if you
+   have none, and adds a three-line note at the top of `CLAUDE.md` and `AGENTS.md`
+   that tells agents to call `rdy_session` and `rdy_instructions`.
+5. It loads rdy's rules, as the steps in the system prompt say.
+6. It drafts a first plan from your topic and proposes it.
 
-You end with an rdy project, a first proposal, and the command to approve it.
+You end with an rdy project and a first proposal.
 
 ## Day to day
 
-The agent loads `rdy:loop`. It checks the setup, reads and briefs, writes,
-clears tensions and suspects, and proposes. Then it shows you the proposal and
-the command to type in your own terminal:
+The agent loads `rdy:loop`. It checks the setup, loads rdy's rules if it has not
+in this conversation, reads and briefs, writes, checks tensions and suspects, and
+proposes. What the agent may do in rdy, at this step and every other, is in
+rdy's own instructions.
 
+## rdy's rules in the system prompt
+
+Hermes shows its skill list in every system prompt. A section of the plugin's
+own gives rdy's rules the same standing. It appears when Hermes has an rdy MCP
+server that is turned on, or when the `stores` setting names a store. A server
+counts when a store names it, or when its command is rdy (or your `rdy_path`
+program) with `mcp` among its arguments.
+
+The section holds numbered steps with the real tool names of each server:
+
+1. Before any other tool call on a task (a `tool_search` that finds the tool may
+   come first), call `rdy_instructions` once, with your `load` setting's ids as
+   `load`, or with no arguments when there are none. One reply holds the required
+   rules and those rulesets. It is long and Hermes may save it to a file, which
+   the agent reads in full. The `rdy:start` and `rdy:loop` skills and
+   `hermes rdy doctor` may come first.
+2. Only if rdy answers that no session is open (`E_NO_SESSION`): call
+   `rdy_session` with the `actor` setting and a short name for the task, then
+   repeat step 1. The plugin adds the Hermes session id to the call. If
+   `rdy_session` says the connection is already bound to another actor or run, do
+   not call it again; repeat step 1.
+3. Load any ruleset whose "when" line fits the task. With `stores`, the menu
+   lists your own and the project's optional rulesets: id, name and "when" line
+   (cut to 120 characters). rdy's built-in rulesets are not listed, because rdy's
+   own reply lists them. With a `load` setting and no menu, this step is left out.
+4. The rdy tools may have to be found first with Hermes's `tool_search`.
+
+Without `stores`, the steps are general ones for each rdy server. A subagent is
+told that it has not read its parent's rules and to load them itself with step 1.
+
+The section is at most 3,900 characters. When the menus do not fit, menu lines
+are left out, and the stores take turns. The steps and the `load` ids stay. It is
+built once per session, so the system prompt does not change between turns.
+
+Settings, in `config.yaml`:
+
+```yaml
+plugins:
+  entries:
+    rdy:
+      settings:
+        stores:
+          - name: docs
+            server: rdy       # this store's MCP server; without it, name is used
+            command: ["rdy", "--project", "/path/to/project"]
+        load: ["person:d-AB12C"]  # rulesets this profile always loads
+        menu: true              # false: keep the steps, leave the menus out
+        timeout_seconds: 5      # for each store's command
 ```
-rdy approve P-<id>@<n>
-```
 
-## How approval works
+`stores`, `load`, `menu` and `timeout_seconds` are read when a session's section
+is built, so a change counts in the next new session, without a restart.
+`rdy_path` and `actor` are read when the plugin loads. Restart Hermes after a
+change to be sure it counts; `hermes rdy` commands use the new value at once.
 
-Only a person approves, lands or tags in rdy. Three stops make that hold:
+The plugin adds `--json instructions` to each store's command and reads the menu
+from the answer. It runs the command when it builds the section, and in
+`hermes rdy doctor`. If a command is missing, too slow, fails or answers with
+something else, that store's menu lines are left out and Hermes logs
+`W_HOOK_UNAVAILABLE: rdy <store>: <reason>`. The steps still show. The commands
+run one after another, each with the timeout, so several stores that do not
+answer delay a session's first prompt by the timeout each.
 
-1. **The guard blocks the rdy tools by name:** `rdy_land`, `rdy_tag`,
-   `rdy_answer`, `rdy_sign`, `rdy_publish`, `rdy_redact`, `rdy_dispute`,
-   `rdy_resolve`, `rdy_auth`, `rdy_key_bind`, `rdy_key_retire` and
-   `rdy_key_revoke`, whatever you named the MCP server.
-2. **The guard reads commands and code the agent runs** (the terminal, code
-   execution, process tools). There it blocks rdy commands for those acts, the
-   relay flags `--relayed-by` and `--evidence`, every mention of `RDY_ACTOR`
-   except the exact `RDY_ACTOR=agent:hermes` and plain reads (such as
-   `$RDY_ACTOR`), and an emptied environment (`env -i` and the like) next to an
-   rdy command.
-3. **rdy itself** refuses a bare approve, land, tag or answer from an agent,
-   because the agent carries `RDY_ACTOR=agent:hermes`.
+## While a session runs
 
-**Relays are off here.** rdy's own docs describe relays, where an agent passes on
-your approval with `--relayed-by` and `--evidence`, or through `rdy_answer` and
-`rdy_resolve`. Hermes can skip its own approval prompts (YOLO mode, approvals
-off, cron and single-query runs), so a relay could not be trusted. The guard
-blocks all of them. You approve by typing the command yourself.
+- **The session id.** The plugin puts the Hermes session id on every
+  `rdy_session` call as `harness_session`, except in a subagent.
+- **After a resume or a branch,** the next turn asks the agent to call
+  `rdy_instructions` again, and to call `rdy_session` only if rdy answers that no
+  session is open. So the new session id reaches rdy only in that case.
+- **After a compaction,** the next tool result or turn says to call
+  `rdy_instructions` again if the rules' text is gone, and names the rulesets the
+  plugin saw loaded and your `load` setting, to send in that one call. A call to
+  `rdy_instructions` clears the note.
+- **kungfu.** rdy's tools do not list a `kungfu` parameter, and Hermes refuses an
+  unlisted one in a `tool_call`. A note after rdy's warning says that the warning
+  is expected then.
 
-These pass: `--help` on any command, `rdy dispute list`, `rdy tags`,
-`rdy publication check`, `rdy auth state`, `rdy auth installs` and
-`rdy key show`. `rdy auth token` is always blocked, because it prints hub access.
+All sessions and subagents of one Hermes profile can share one rdy connection.
+Then rdy may count a ruleset as loaded for a session that never read it, and may
+refuse a second `rdy_session`.
 
-If you use Hermes only through a chat app (Discord, Telegram and the like), you
-cannot approve from the chat. Approve in a terminal.
+## Status
 
-Type the approve command in your own terminal, not as a `!` command inside Hermes: Hermes's shell carries the agent's name.
+`/rdy` in a session shows the session id and, for each store, the rulesets that
+were loaded, the rulesets rdy warned are not loaded, and at most ten cards that
+rdy says are pending. `hermes rdy status` shows each store's MCP server and
+cards. Neither changes anything in rdy.
 
-The guard and RDY_ACTOR hold for any terminal backend; rdy itself must be installed where the terminal runs.
+The ruleset lines show only what the plugin saw, because rdy has no command that
+says what a session holds. The card lines run each store's command with
+`--json pending`. In a shared chat, every member can read the reply to `/rdy`.
+
+## What it does not do
+
+What 0.3.0 does not do:
+
+- No note before an edit or a command.
+- No blocking of any call.
+- No loading of rulesets on the agent's behalf.
+- After a compaction rdy still counts the rulesets as loaded; the note only asks
+  the agent to load them again.
+- No installing of rdy, no `rdy init` by setup and no enabling of the plugin.
+- No tools of its own.
 
 ## Honest limits
 
-- The guard reads the text of commands and code the agent runs. It cannot follow
-  a command the agent encodes on purpose, or writes to a file and then runs with
-  `bash <file>`. The same holds for a script that a no-agent cron job runs, and
-  for keys typed into a desktop terminal through computer use. rdy still refuses
-  a bare approve there; a relay there is not stopped. Your own typed approve is
-  the real stop: read what you approve.
-- The guard never reads file writes, so writing a plan or a README that mentions
-  these commands is fine.
-- The shell has more ways to drop an environment than any list (`at`,
-  `crontab`, `docker run`, `chroot`, `unshare` and others). The guard names the
-  common ones; rdy's own actor stop is the one that matters.
-- It blocks some harmless commands: a command or code run that mentions an rdy
-  verb (approve, tag, sign, publish, key and the others) next to an env dict or
-  `env -i`, a person-only tool name such as rdy_land, or an rdy approve command
-  even inside a string. It also blocks any shell command that mentions a relay
-  flag, such as `grep -- --evidence`, and any change to RDY_ACTOR, even to
-  `agent:hermes` from code.
-- The agent's terminal can rewrite the profile's `.env` or `config.yaml`. That
-  change takes effect in the next session. `rdy:loop` runs `hermes rdy doctor`
-  at the start of every session and stops when an RDY_ACTOR line is missing.
-- The guard sees a tool call's original arguments. Another plugin's `modify`
-  changes are merged in after it looks.
+- The plugin runs the store commands written in its settings, on your machine.
+  Check the `stores` setting if something else, an agent included, can edit your
+  `config.yaml`.
 
 ## What it runs on your machine
 
-- The local rdy program only: `hermes rdy doctor` runs `rdy --version`.
-- The guard reads each tool call's arguments in memory and keeps nothing.
-- No network calls, no stored credentials, no state, no telemetry, no
-  background process of its own. The rdy MCP server is started by Hermes from
+- The local rdy program: `hermes rdy doctor` runs `rdy --version`.
+- Each store's command with `--json pending` added, when you use `/rdy` or
+  `hermes rdy status`.
+- With `hermes rdy setup --apply`, after your yes: `hermes mcp add`,
+  `hermes config set` and `hermes rdy doctor`.
+- Each command in the `stores` setting, with `--json instructions` added and
+  `RDY_ACTOR` set to the `actor` setting (when it is not empty), when a session's
+  system prompt is built and in `hermes rdy doctor`. With no `stores`, nothing
+  more runs.
+- Five hooks. The one before a tool call adds the session id to `rdy_session`
+  calls. The others see tool results and add the notes above. The plugin reads
+  its settings and the MCP server list from your Hermes config.
+- One session environment entry, `RDY_ACTOR`, for the terminal processes Hermes
+  starts, unless the `actor` setting is empty.
+- Kept in memory only, for the latest sessions: the built sections, the ids of
+  loaded rulesets, the ids rdy warned about and which notes are still due.
+- The plugin makes no network calls of its own (a store command you set may), and
+  has no stored credentials, no saved state of its own, no telemetry and no background
+  process of its own. The rdy MCP server is started by Hermes from
   your own config.
 - Doctor reads your Hermes config and the environment Hermes loaded. It never
   opens your `.env` file and never prints a setting's value.
 
 ## Settings
 
-One setting, `rdy_path` (default `rdy`): the rdy program to check and guard.
-Set it in the Hermes desktop app's plugin settings, or in `config.yaml`:
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `rdy_path` | `rdy` | The rdy program. |
+| `stores` | empty | Stores whose menus go in the system prompt, each `{name, server, command: [...]}`. |
+| `load` | empty | Ruleset ids this profile always loads, such as `person:d-AB12C`. An id is `person:` or `project:` with rdy's id, or `rdy:` with a name; other values are left out. So are ids that rdy does not list, when every store's menu was read. |
+| `menu` | `true` | `false` keeps the steps and leaves the menus out. |
+| `timeout_seconds` | `5` | How long to wait for each store's command. |
+| `actor` | `agent:hermes` | The value the plugin puts in `RDY_ACTOR` for the agent's terminal and the store commands, so rdy knows who is calling. rdy checks its form. Empty: the plugin sets nothing, and rdy takes a terminal command without RDY_ACTOR as yours. |
+
+`rdy_path` and `actor` are read when the plugin loads. Restart Hermes after a
+change to be sure it counts; `hermes rdy` commands use the new value at once. The
+others count in the next new session.
+
+If you change `actor`, use the same value in the `.env` line and the MCP entry.
+`hermes rdy setup` and `doctor` follow the setting.
+
+Set them in the Hermes desktop app's plugin settings, or in `config.yaml`:
 
 ```yaml
 plugins:

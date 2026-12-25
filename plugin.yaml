@@ -1,6 +1,6 @@
 name: rdy
-version: 0.2.0
-description: "Plan with rdy from Hermes: read, write and propose; only a person approves."
+version: 0.3.0
+description: "Connect Hermes to rdy: rdy's steps and ruleset menu in the system prompt, session pairing, notes after rdy's kungfu warning and after a compaction, the skills rdy:start and rdy:loop, the /rdy command, hermes rdy doctor, setup and status, and RDY_ACTOR for the terminal."
 author: rdy
 license: MIT
 manifest_version: 2
@@ -9,9 +9,38 @@ requires_hermes: ">=0.22.2"
 provides_tools: []
 provides_hooks:
   - pre_tool_call
+  - post_tool_call
+  - transform_tool_result
+  - post_compaction
+  - pre_llm_call
 config_schema:
   rdy_path:
     type: str
     default: rdy
     label: rdy program
-    description: "The rdy program to check and guard. Set it when rdy is not on PATH."
+    description: "The rdy program. Set it when rdy is not on PATH. It is read when the plugin loads. Restart Hermes after a change to be sure it counts; hermes rdy commands use the new value at once."
+  stores:
+    type: list
+    default: []
+    label: rdy stores
+    description: "Stores whose ruleset menus go in the system prompt, each {name, server, command: [program, argument, ...]}. server is the store's MCP server name; without it, name is used."
+  load:
+    type: list
+    default: []
+    label: Rulesets to always load
+    description: "Ruleset ids this profile always loads, such as person:d-AB12C."
+  menu:
+    type: bool
+    default: true
+    label: Ruleset menu
+    description: "Put each store's optional rulesets in the system prompt. Off: keep only the steps."
+  timeout_seconds:
+    type: int
+    default: 5
+    label: Store command timeout
+    description: "Seconds to wait for each store's command."
+  actor:
+    type: str
+    default: "agent:hermes"
+    label: Agent actor
+    description: "The value the plugin puts in RDY_ACTOR for the agent's terminal, so rdy knows who is calling. Empty: the plugin sets nothing, and rdy takes a terminal command without RDY_ACTOR as yours. It is read when the plugin loads. Restart Hermes after a change to be sure it counts; hermes rdy commands use the new value at once."

@@ -1,6 +1,6 @@
 ---
 name: loop
-description: "The day-to-day rdy loop: check the setup, read and brief, write, clear tensions and suspects, propose, then hand the approve command to the person. Use for any rdy work after the project exists."
+description: "The day-to-day rdy loop: check the setup, load rdy's rules, read and brief, write, check tensions and suspects, propose. Use for any rdy work after the project exists."
 version: 0.1.0
 author: rdy
 license: MIT
@@ -13,50 +13,41 @@ metadata:
 
 # The rdy loop
 
-rdy's MCP tools show to you as `mcp__rdy__rdy_<name>`. `rdy_instructions` holds the
-full rules. This skill is the short loop, plus one rule that differs here: relays
-are off.
+rdy's MCP tools show to you as `mcp__rdy__rdy_<name>`. This skill is the short
+loop. rdy's own instructions say what you may do; call `rdy_instructions`.
 
 ## 1. Check the setup, every session
 
-Run `hermes rdy doctor` in the terminal before any rdy work. These three lines must
-say ok:
+Run `hermes rdy doctor` in the terminal before any rdy work. If a line says
+missing, tell the person which one and its fix, then stop.
+
+Unless the plugin's `actor` setting is empty, three of the lines are about
+RDY_ACTOR, the name rdy is told for you (`agent:hermes` by default):
 
 - RDY_ACTOR=agent:hermes on the rdy MCP server
 - RDY_ACTOR=agent:hermes in this profile's environment (.env)
 - RDY_ACTOR in terminal.env_passthrough
 
-If one says missing, stop and tell the person which one and its fix. Without them,
-rdy commands you run in the terminal would count as the person's own.
+When the person set another value, doctor prints `<the actor setting>` in its
+place.
 
 ## 2. The loop
 
-1. Start an rdy session with `rdy_session`. Call `rdy_instructions` with `load` for the rulesets your tools need, and pass each
-   ruleset's `kungfu` value on every call to its tools. If a reply carries
-   `W_KUNGFU`, call `rdy_instructions` again and redo the call with the new value.
+1. If you have not loaded rdy's rules in this conversation, follow the numbered rdy
+   steps in the system prompt. Without them, call `rdy_instructions` once, with
+   `load` set to the rulesets your task needs. Only if rdy answers `E_NO_SESSION`,
+   call `rdy_session`, then call `rdy_instructions` again.
+   Hermes refuses a kungfu value in a tool_call when the tool's parameters do not
+   list it. Leave it out then, and go on when a reply warns that a call has no
+   kungfu value.
 2. Read and brief: `rdy_overview`, `rdy_read`, `rdy_search`, then `rdy_brief` on what
    you will change.
-3. Write with `rdy_write` (or `rdy_decide`, `rdy_supersede`, `rdy_revoke`), citing the
-   brief.
-4. Check `rdy_tensions` and `rdy_suspects`. Fix what they list by changing the
-   content. Repeat until both are empty.
+3. Write with `rdy_write` (or `rdy_decide`, `rdy_supersede`, `rdy_revoke`), as
+   rdy's instructions say.
+4. Check `rdy_tensions` and `rdy_suspects`, and handle what they list as rdy's
+   instructions say.
 5. Propose with `rdy_propose`, with a plain summary for the person.
-6. Tell the person the proposal id and version, what changed in one or two lines,
-   and the exact command to type in their own terminal, outside this chat:
-   `rdy approve P-<id>@<n>`
-   Give it in your chat reply. Never pass it through `echo`, `print` or any
-   other tool call; the guard blocks those.
+6. Tell the person the proposal id and version, and what changed in one or two
+   lines. For what comes after, follow rdy's instructions.
 
-## Only the person approves
-
-- Never approve, land, tag, answer, sign, publish, redact, dispute or resolve in rdy.
-  Never call `rdy auth token`, sign in or sign out.
-- Relays are off in this plugin. Do not use `--relayed-by`, `--evidence`,
-  `rdy_answer` or `rdy_resolve`, even though rdy's own instructions describe them.
-  The approval guard blocks them, and its message names the person's command.
-- A person who uses Hermes only through a chat app approves in a terminal, not in
-  the chat.
-- Never set RDY_ACTOR to anything but `agent:hermes`, and never clear it. Never edit
-  the profile's `.env` or `config.yaml` to change it.
-- Never edit rdy's store files, its working copy or its rendered site by hand.
-- Never ask the person to paste a key, token or password.
+Never ask the person to paste a key, token or password.
