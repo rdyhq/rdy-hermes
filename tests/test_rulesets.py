@@ -494,6 +494,14 @@ def test_the_placeholder_line_keeps_a_long_actor_short_and_outside_the_frame(sto
     assert "<!--" not in line and "a" * 190 in line and "a" * 201 not in line
 
 
+def test_a_long_actor_outside_ascii_is_written_as_it_is_and_fits(hermes_config):
+    hermes_config["mcp_servers"] = {"rdy": server()}
+    actor = "\U0001d4b6" * 200  # a letter that JSON would escape as 12 characters
+    text = section({"actor": actor, "load": [always(i) for i in range(70)]})
+    assert f'"actor": "{actor}"' in text
+    assert len(text) <= 4000
+
+
 # --- register, manifest and doctor ----------------------------------------------------
 
 

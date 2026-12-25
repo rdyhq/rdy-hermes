@@ -14,8 +14,9 @@ rdy's own instructions say that, and the agent reads them with
 blocks nothing: every call reaches rdy, and rdy decides. It decides from the actor
 it is told and from the project's authority policy.
 
-- The actor: the plugin tells rdy who is calling through `RDY_ACTOR`. rdy takes a
-  terminal command without `RDY_ACTOR` as yours.
+- The actor: in the agent's terminal, the plugin tells rdy who is calling through
+  `RDY_ACTOR`. rdy takes a terminal command without it as yours. Over MCP, the
+  agent gives its name in `rdy_session`.
 - The policy: it says what an agent may land without a person, and which people may
   approve.
 - Relays: an agent can pass your answer on to rdy with your words as evidence, and
@@ -191,7 +192,8 @@ The section holds numbered steps with the real tool names of each server:
    `hermes rdy doctor` may come first.
 2. Only if rdy answers that no session is open (`E_NO_SESSION`): call
    `rdy_session` with the `actor` setting and a short name for the task, then
-   repeat step 1. The plugin adds the Hermes session id to the call. If
+   repeat step 1. The plugin adds the Hermes session id to the call, except
+   in a subagent. If
    `rdy_session` says the connection is already bound to another actor or run, do
    not call it again; repeat step 1.
 3. Load any ruleset whose "when" line fits the task. With `stores`, the menu
@@ -318,7 +320,7 @@ What 0.3.0 does not do:
 | `load` | empty | Ruleset ids this profile always loads, such as `person:d-AB12C`. An id is `person:` or `project:` with rdy's id, or `rdy:` with a name; other values are left out. So are ids that rdy does not list, when every store's menu was read. |
 | `menu` | `true` | `false` keeps the steps and leaves the menus out. |
 | `timeout_seconds` | `5` | How long to wait for each store's command. |
-| `actor` | `agent:hermes` | The value the plugin puts in `RDY_ACTOR` for the agent's terminal and the store commands, so rdy knows who is calling. rdy checks its form. Empty: the plugin sets nothing, and rdy takes a terminal command without RDY_ACTOR as yours. |
+| `actor` | `agent:hermes` | The value the plugin puts in `RDY_ACTOR` for the agent's terminal and the store commands, so rdy knows who is calling. rdy checks its form. A value with a line break or another character that cannot be printed is replaced by the default, and Hermes logs a warning. Empty: the plugin sets nothing, and rdy takes a terminal command without RDY_ACTOR as yours. |
 
 `rdy_path` and `actor` are read when the plugin loads. Restart Hermes after a
 change to be sure it counts; `hermes rdy` commands use the new value at once. The

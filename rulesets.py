@@ -407,7 +407,8 @@ def _step_lines(block: Block, settings: Settings, menu: list, load: list) -> lis
                   "arguments, then load the other ids one at a time.")
     steps = [[first]]
     arguments = json.dumps({"actor": _one_line(settings.actor)[:200] or "<your actor>",
-                            "run": "<short name for this task>"})
+                            "run": "<short name for this task>"},
+                           ensure_ascii=False)
     steps.append([f"Only if rdy answers that no session is open (E_NO_SESSION): call "
                   f"{call('rdy_session')} with {arguments}, then repeat step 1. {BOUND}"])
     some = f'{instructions} with {{"load": ["<id>"]}}'
