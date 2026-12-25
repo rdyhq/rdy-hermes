@@ -91,7 +91,8 @@ setup.
    ```
 
    Hermes starts rdy once to check the line, and rdy needs a project for that.
-   If that check fails, Hermes may still save the entry, but turned off. Doctor tells you; run the line again inside an rdy project.
+   If that check fails, Hermes may still save the entry, but turned off. Doctor
+   tells you; run `hermes rdy setup --apply` inside an rdy project to turn it on.
    Keep the single quotes: without them the shell empties `${workspaceFolder}`
    before Hermes sees it. `--env` must come before `--args`, because `--args`
    takes the rest of the line. Hermes may offer a tool picker. Keep every tool.
@@ -102,8 +103,9 @@ setup.
    `${workspaceFolder}` is then the `terminal.cwd` setting or, when that is not
    set, the gateway's folder, usually your home folder. The folder you start a
    chat in does not count. If the folder is not an rdy project, the agent gets no
-   rdy tools. One rdy entry serves one project. For a second project, use another
-   profile or change the folder. Do one of these:
+   rdy tools. One rdy entry serves one project. For a second project, add a second
+   entry under another name, use another profile, or change the folder. Do one of
+   these:
 
    - set `terminal.cwd` to the project's folder with
      `hermes config set terminal.cwd /path/to/project`. Chats from messaging
@@ -180,7 +182,8 @@ hermes rdy setup --apply --store /path/to/project
 
 Run it in a terminal, inside an rdy project. It changes your Hermes config, so it
 refuses without a terminal. It lists every change and asks
-`Make these changes? [y/N]`. Only after you type yes does it:
+`Make these changes? [y/N]`. When nothing needs changing, it says so, asks
+nothing and runs doctor. Only after you type yes does it:
 
 1. add rdy's MCP server with `hermes mcp add`, when there is none (Hermes may
    offer a tool picker). The same command puts the project's path after
@@ -192,7 +195,8 @@ refuses without a terminal. It lists every change and asks
    with the same effect. Then it turns an entry that is off on with
    `hermes config set`. The entry's other settings stay;
 3. set `RDY_ACTOR` in the profile's `.env` with `hermes config set`, replacing
-   any value there;
+   any value there. When the profile's environment has that value already, it
+   says so and leaves the file as it is;
 4. add `RDY_ACTOR` to `terminal.env_passthrough`;
 5. with `--store`, add that store to the `stores` setting, or replace the store
    of the same name. `--store` takes an rdy project folder or a command.
@@ -209,9 +213,9 @@ setting or write a password, key or token. It does not install rdy or run `rdy i
 
 A running Hermes gateway checks the MCP entries in your config on its own, about
 once a minute. A chat that you start before the gateway has taken the change up
-has no rdy tools: wait about a minute, or type `/reload mcp`, and then start a new
-chat. A server that failed to start before can wait longer for its next try. To
-have a change at once, type `/reload mcp` in a session.
+starts without rdy tools: wait about a minute, or type `/reload mcp`, and then
+start a new chat. A server that failed to start before can wait longer for its
+next try.
 
 ## First run
 
@@ -363,7 +367,8 @@ What 0.3.0 does not do:
 - Each store's command with `--json pending` added, when you use `/rdy` or
   `hermes rdy status`.
 - With `hermes rdy setup --apply`, after your yes: `hermes mcp add`,
-  `hermes config set` and `hermes rdy doctor`.
+  `hermes config set` and `hermes rdy doctor`. With nothing to change, it asks
+  nothing and runs `hermes rdy doctor`.
 - Each command in the `stores` setting, with `--json instructions` added and
   `RDY_ACTOR` set to the `actor` setting (when it is not empty), when a session's
   system prompt is built and in `hermes rdy doctor`. With no `stores`, nothing

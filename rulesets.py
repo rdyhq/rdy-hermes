@@ -71,8 +71,8 @@ BOUND = (
 # For a session with no rdy tools: the person hears of it. {hermes}: the
 # command's start for this profile.
 NO_TOOLS = (
-    "If tool_search finds no rdy tools at all, tell the person that rdy's tools are not in "
-    "this session, and name {hermes} rdy doctor and /reload mcp."
+    "If this session has no rdy tools, in your tool list or through tool_search, tell the "
+    "person so, and name {hermes} rdy doctor and /reload mcp."
 )
 
 # rdy refuses a whole load call over one id of another form.
@@ -152,10 +152,9 @@ def program_base(program: Any) -> str:
 
 
 def turned_off(entry: Mapping) -> bool:
-    value = entry.get("enabled")
-    if isinstance(value, str):
-        return value.strip().lower() in ("false", "no", "off", "0")
-    return value is not None and not value
+    off = ("false", "no", "off", "0")
+    return (str(entry.get("enabled", True)).strip().lower() in off
+            or str(entry.get("disabled", False)).strip().lower() in ("true", "yes", "on", "1"))
 
 
 def rdy_servers(mcp_servers: Any, stores: list, program: str) -> list:

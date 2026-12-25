@@ -79,9 +79,13 @@ def _store_entry(value: str, program: str, server: str) -> dict:
 
 def _actor_steps(actor: str, steps: list, notes: list) -> None:
     """The .env line and the passthrough name that give the terminal RDY_ACTOR."""
-    steps.append(Step(
-        f"Set {_ENV_NAME}={actor} in this profile's .env file, in place of any value there.",
-        ["config", "set", _ENV_NAME, actor], lambda: True))
+    # What doctor checks: the environment, never the .env file.
+    if os.environ.get(_ENV_NAME) == actor:
+        notes.append(f"{_ENV_NAME}={actor} is in this profile's environment already.")
+    else:
+        steps.append(Step(
+            f"Set {_ENV_NAME}={actor} in this profile's .env file, in place of any value there.",
+            ["config", "set", _ENV_NAME, actor], lambda: True))
 
     names = _raw("terminal", "env_passthrough")
     if isinstance(names, str):
@@ -129,8 +133,11 @@ def _folder_change(program: str, actor: str, timeout: int, config: dict, server:
         "Then type /reload mcp in a session.",
     ])
     if not cli._keeps_workspace(args):
-        return None, None, (f"The MCP server {server} has no '{cli.WORKSPACE}' after "
-                            f"--project, so its arguments stay as they are.\n{by_hand}")
+        # Neither of the two ways would change where these arguments start rdy.
+        return None, None, (
+            f"The MCP server {server} has no '{cli.WORKSPACE}' after --project, so its arguments "
+            "stay as they are.\nPut --project and the project's own path in its args in "
+            "config.yaml yourself. Then type /reload mcp in a session.")
 
     if cli._terminal_cwd(config):
         return None, None, ("terminal.cwd is set already. It stays as it is, and rdy "
@@ -292,6 +299,12 @@ def run(program: str, actor: str, store: Optional[str] = None,
         print(f"{stop} Nothing was changed.")
         return 1
 
+    if not steps:
+        for note in notes:
+            print(f"{note}\n")
+        print("Nothing needs changing by setup.")
+        return _check(hermes)
+
     words = _words()
     print("hermes rdy setup --apply will make these changes:\n")
     for number, step in enumerate(steps, 1):
@@ -318,9 +331,12 @@ def run(program: str, actor: str, store: Optional[str] = None,
             return 1
     print("\nAll changes are made. A running Hermes gateway checks the MCP entries on its "
           "own, about once a minute.\nA chat that you start before the gateway has taken the "
-          "change up has no rdy tools:\nwait about a minute, or type /reload mcp, and then "
+          "change up starts without rdy tools:\nwait about a minute, or type /reload mcp, and then "
           "start a new chat.\n"
-          "A server that failed to start before can wait longer for its next try.\n"
-          "To have a change at once, type /reload mcp in a session.")
+          "A server that failed to start before can wait longer for its next try.")
+    return _check(hermes)
+
+
+def _check(hermes: list) -> int:
     print("Now the check:\n")
     return _call([*hermes, "rdy", "doctor"])

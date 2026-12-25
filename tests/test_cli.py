@@ -157,8 +157,8 @@ def test_setup_prints_the_folder_step():
     assert "put the project's own path in place of '${workspaceFolder}'" in text
     assert ("a new session does not connect rdy by itself; a running Hermes picks up the "
             "change within minutes") in text
-    assert ("One rdy entry serves one project. For a second project, use another profile or "
-            "change the folder. Do one of these:") in text
+    assert ("One rdy entry serves one project. For a second project, add a second entry under "
+            "another name, use another profile, or change the folder. Do one of these:") in text
     assert "older Hermes" not in text
 
 

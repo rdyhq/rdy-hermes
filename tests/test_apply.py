@@ -26,6 +26,7 @@ class World:
         self.apply = sys.modules["rdy_plugin_under_test.apply"]
         self.plugin_cli = sys.modules["rdy_plugin_under_test.cli"]
         self.config, self.calls, self.asked = config, [], []
+        monkeypatch.delenv("RDY_ACTOR", raising=False)
         self.fail, self.silent = fail, silent
 
         module = sys.modules["hermes_cli.config"]
@@ -302,11 +303,12 @@ def test_in_a_project_the_path_goes_into_the_entry(monkeypatch, capsys, hermes_c
     assert "2. Set RDY_ACTOR" in listed
     assert ("A running Hermes gateway checks the MCP entries on its own, about once a "
             "minute.") in out
-    assert "To have a change at once, type /reload mcp in a session." in out
     assert (" ".join(out.split()).count(
         "about once a minute. A chat that you start before the gateway has taken the change up "
-        "has no rdy tools: wait about a minute, or type /reload mcp, and then start a new "
-        "chat.")) == 1
+        "starts without rdy tools: wait about a minute, or type /reload mcp, and then start a "
+        "new chat. A server that failed to start before can wait longer for its next try. Now "
+        "the check:")) == 1
+    assert out.count("/reload mcp") == 1
     assert "reload-mcp" not in out
     assert "cwd" not in hermes_config.get("terminal", {})
 
@@ -401,6 +403,67 @@ def test_what_the_person_set_is_not_overwritten(
         assert "rdy starts in that folder" not in out
     if "terminal" in config:
         assert hermes_config["terminal"]["cwd"] == "/opt/made-up/shed"
+
+
+@pytest.mark.parametrize("cwd", [None, "/opt/made-up/shed"])
+def test_an_entry_without_the_workspace_reference_is_changed_by_hand(
+        monkeypatch, capsys, hermes_config, folders, cwd):
+    hermes_config["mcp_servers"] = {"plans": {"command": "rdy", "args": ["mcp"]}}
+    if cwd:
+        hermes_config["terminal"] = {"cwd": cwd}
+    world = World(monkeypatch, hermes_config)
+    assert world.run() == 0
+    listed = capsys.readouterr().out.split("Make these changes?")[0]
+    assert ("\nThe MCP server plans has no '${workspaceFolder}' after --project, so its arguments "
+            "stay as they are.\nPut --project and the project's own path in its args in "
+            "config.yaml yourself. Then type /reload mcp in a session.\n") in listed
+    assert "Do one of these" not in listed and "config set terminal.cwd" not in listed
+
+
+# --- RDY_ACTOR in the environment already, and nothing to change ----------------------
+
+
+def complete(hermes_config):
+    hermes_config.update(
+        mcp_servers={"rdy": {"command": "rdy", "args": ["mcp", "--project", "/opt/made-up/shed"],
+                             "env": {"RDY_ACTOR": "agent:hermes"}}},
+        terminal={"env_passthrough": ["RDY_ACTOR"]})
+
+
+HERE_ALREADY = "RDY_ACTOR=agent:hermes is in this profile's environment already."
+
+
+def test_with_nothing_to_change_it_asks_nothing_and_checks(monkeypatch, capsys, hermes_config):
+    complete(hermes_config)
+    world = World(monkeypatch, hermes_config, answer=EOFError)
+    monkeypatch.setenv("RDY_ACTOR", "agent:hermes")
+    assert world.run() == 0
+    assert world.asked == [] and world.calls == [["rdy", "doctor"]]
+    out = capsys.readouterr().out
+    assert HERE_ALREADY in out and "Nothing needs changing" in out and "Now the check:" in out
+    for never in ("will make these changes", "All changes are made", "Nothing was changed",
+                  "Set RDY_ACTOR", "/reload mcp"):
+        assert never not in out
+
+
+def test_with_nothing_to_change_it_returns_the_checks_status(monkeypatch, hermes_config):
+    complete(hermes_config)
+    world = World(monkeypatch, hermes_config, fail="rdy doctor")
+    monkeypatch.setenv("RDY_ACTOR", "agent:hermes")
+    assert world.run() == 1 and world.asked == []
+
+
+@pytest.mark.parametrize("value", [None, "", "agent:gardener"])
+def test_another_value_in_the_environment_is_set(monkeypatch, capsys, hermes_config, value):
+    complete(hermes_config)
+    world = World(monkeypatch, hermes_config)
+    if value is not None:
+        monkeypatch.setenv("RDY_ACTOR", value)
+    assert world.run() == 0
+    assert world.asked == ["Make these changes? [y/N] "]
+    assert world.calls == [["config", "set", "RDY_ACTOR", "agent:hermes"], ["rdy", "doctor"]]
+    out = capsys.readouterr().out
+    assert "1. Set RDY_ACTOR=agent:hermes" in out and HERE_ALREADY not in out
 
 
 def test_a_turned_off_server_keeps_the_persons_path(monkeypatch, hermes_config, folders):

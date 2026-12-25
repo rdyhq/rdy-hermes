@@ -131,8 +131,8 @@ LONG = ("It is long and Hermes may save it to a file; read the whole file before
 REFUSED = (" If rdy refuses the call because of one of these ids, call it again with no arguments, "
            "then load the other ids one at a time.")
 SEARCH = "The rdy tools may not be in your tool list yet: find them with tool_search. Their names start with "
-NO_TOOLS = ("If tool_search finds no rdy tools at all, tell the person that rdy's tools are not in "
-            "this session, and name hermes rdy doctor and /reload mcp.")
+NO_TOOLS = ("If this session has no rdy tools, in your tool list or through tool_search, tell the "
+            "person so, and name hermes rdy doctor and /reload mcp.")
 
 
 def first(call, load=None):
@@ -222,6 +222,7 @@ def test_a_server_without_stores_gives_the_general_steps(hermes_config):
 @pytest.mark.parametrize("entry,found", [
     (server(), True), (server(command="/opt/tools/planstore"), True),
     (server(command="rdy.exe"), True), (server(enabled="false"), False),
+    (server(disabled=True), False), (server(disabled="true"), False),
     (server("serve"), False), (server(command="other"), False), ("rdy", False),
 ])
 def test_what_counts_as_an_rdy_server(entry, found, hermes_config):
@@ -601,6 +602,14 @@ def test_doctor_reports_the_store_servers():
     assert "warn     store stopped: its MCP server is turned off" in text
     assert f"warn     MCP server {rulesets.mcp_name(long)}: its name is too long" in text
     assert "store docs:" not in text
+
+
+@pytest.mark.parametrize("off", [{"enabled": False}, {"disabled": True}, {"disabled": "true"}])
+def test_doctor_warns_about_a_store_whose_server_is_turned_off(off):
+    facts = {"program_found": True, "config": {"mcp_servers": {"beds": server(**off)}},
+             "store_servers": [("beds", "beds")]}
+    lines, _ = cli.doctor_lines(facts)
+    assert "  warn     store beds: its MCP server is turned off" in lines
 
 
 def test_doctor_warns_about_a_long_name_of_any_rdy_server():

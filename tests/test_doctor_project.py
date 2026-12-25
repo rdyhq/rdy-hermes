@@ -259,7 +259,29 @@ def test_the_other_fix_lines_name_the_profile_too(world, capsys, monkeypatch):
     monkeypatch.setattr(cli, "_profile_name", lambda: "garden")
     world.config["mcp_servers"]["rdy"]["enabled"] = False
     lines, _ = doctor(world, capsys)
-    assert "Run the hermes -p garden rdy setup line again" in "\n".join(lines)
+    assert "rdy MCP server entry is turned off" in rows(lines, "missing")
+    assert ("           Hermes turns an entry off when its first check fails. Run hermes -p garden "
+            "rdy setup --apply inside an rdy project: it turns the entry on and keeps its other "
+            "settings.") in lines
+    assert "enabled: false" not in "\n".join(lines)
     world.program = str(world.root / "no-rdy")
     lines, _ = doctor(world, capsys)
     assert "then run hermes -p garden rdy doctor again." in "\n".join(lines)
+
+
+@pytest.mark.parametrize("name, actor, value", [
+    ("rdy", "agent:hermes", "agent:hermes"),
+    ("plans", "agent:hermes", "agent:hermes"),
+    ("rdy", "agent:gardener", "<the actor setting>"),
+])
+def test_an_entry_without_rdy_actor_gets_a_fix_that_adds_only_the_name(
+        world, capsys, monkeypatch, name, actor, value):
+    monkeypatch.setattr(cli, "_profile_name", lambda: "garden")
+    monkeypatch.setenv("RDY_ACTOR", actor)
+    entry = world.config["mcp_servers"].pop("rdy")
+    del entry["env"]
+    world.config["mcp_servers"][name] = entry
+    lines, code = doctor(world, capsys, actor=actor)
+    at = next(i for i, line in enumerate(lines) if "on the rdy MCP server" in line)
+    assert code == 1 and lines[at + 1] == (
+        f"           Run hermes -p garden config set mcp_servers.{name}.env.RDY_ACTOR {value}")

@@ -27,11 +27,16 @@ what you may do; call `rdy_instructions`.
      is not one rdy can open, and that is this project folder, go on to step 2.
 2. Check the project and the folder rdy starts in. Hermes starts rdy in one folder
    for the whole profile. Run `hermes config get mcp_servers.rdy.args` and
-   `hermes config get terminal.cwd`: the path after --project counts, else
-   terminal.cwd.
-   - If that is not this project folder, or neither is set, tell the person that the
-     rdy tools do not open this project. Show them the two ways to set the folder
-     that `hermes rdy setup` prints, then stop.
+   `hermes config get terminal.cwd`. If your rdy tools are named
+   `mcp__<server>__rdy_<name>` with another server name, use that name in place of
+   rdy. If the system prompt names `hermes -p <profile>`, use that in place of
+   hermes.
+   The folder is the path after --project. If `${workspaceFolder}` stands there, it
+   is terminal.cwd. A terminal.cwd that is not a full path, such as `.`, counts as
+   not set.
+   - If the folder is not this project folder, is not set, or you cannot tell, tell
+     the person that the rdy tools do not open this project. Show them the two ways
+     to set the folder that `hermes rdy setup` prints, then stop.
    - Run `rdy status` in the terminal, in the project folder. If there is no rdy
      project, ask: "Make an rdy project in this folder (rdy init)?" Run `rdy init`
      only after a yes. Then ask the person to type `/reload mcp`, so the rdy server

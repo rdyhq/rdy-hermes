@@ -211,16 +211,20 @@ def doctor_lines(facts: dict) -> tuple:
     if entry is None:
         row(False, "rdy MCP server entry", setup_fix)
     elif not server_on(entry):
-        row(False, "rdy MCP server entry is turned off (enabled: false)",
-            f"Hermes turns it off when its first check fails. Run the {hermes} rdy setup "
-            "line again inside an rdy project.")
+        row(False, "rdy MCP server entry is turned off",
+            f"Hermes turns an entry off when its first check fails. Run {hermes} rdy setup --apply "
+            "inside an rdy project: it turns the entry on and keeps its other settings.")
     else:
         row(True, "rdy MCP server entry")
 
     env = (entry or {}).get("env") or {}
     if actor:
+        # An entry that is there gets the one name: the setup line would replace it.
+        fix = setup_fix if entry is None else (
+            f"Run {hermes} config set mcp_servers.{name}.env.RDY_ACTOR "
+            f"{shlex.quote(shown) if actor == AGENT_ACTOR else shown}")
         row(isinstance(env, dict) and env.get(_ENV_NAME) == actor,
-            f"RDY_ACTOR={shown} on the rdy MCP server", setup_fix)
+            f"RDY_ACTOR={shown} on the rdy MCP server", fix)
 
     project = facts.get("project") or {"at": "here", "answer": None, "reason": "not asked"}
     at, answer = project["at"], project["answer"]
@@ -333,8 +337,8 @@ def _server_lines(config: dict, store_servers: list, program: str) -> list:
         if entry is None:
             lines.append(f"  {'warn':<8} store {store}: its MCP server is not in mcp_servers")
             lines.append(f"  {'':<8} Set server on this store to the name of its rdy MCP server.")
-        elif str(entry.get("enabled", True)).strip().lower() in ("false", "no", "off", "0"):
-            lines.append(f"  {'warn':<8} store {store}: its MCP server is turned off (enabled: false)")
+        elif not server_on(entry):
+            lines.append(f"  {'warn':<8} store {store}: its MCP server is turned off")
             lines.append(f"  {'':<8} Turn it on, then start a new session.")
     for server in rulesets.rdy_servers(servers, rulesets.parse_stores(
             [{"name": s, "server": n} for s, n in store_servers]), program):
@@ -348,9 +352,7 @@ def _server_lines(config: dict, store_servers: list, program: str) -> list:
 
 def server_on(entry: dict) -> bool:
     """Whether Hermes takes an mcp_servers entry as turned on."""
-    off = ("false", "no", "off", "0")
-    return (str(entry.get("enabled", True)).strip().lower() not in off
-            and str(entry.get("disabled", False)).strip().lower() not in ("true", "yes", "on", "1"))
+    return not rulesets.turned_off(entry)
 
 
 def find_server(config: dict, program: str = "rdy") -> tuple:
@@ -487,8 +489,8 @@ def setup_lines(program: str, profile: Optional[str], home: Optional[Path],
         f"   '{WORKSPACE}' is then the terminal.cwd setting or, when that is not",
         "   set, the gateway's folder, usually your home folder. The folder you start a",
         "   chat in does not count. If the folder is not an rdy project, the agent gets no",
-        "   rdy tools. One rdy entry serves one project. For a second project, use another",
-        "   profile or change the folder. Do one of these:",
+        "   rdy tools. One rdy entry serves one project. For a second project, add a second",
+        "   entry under another name, use another profile, or change the folder. Do one of these:",
         "",
         *[f"   {line}" for line in folder_choices(hermes, config_file)],
         "",
