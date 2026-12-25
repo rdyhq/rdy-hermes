@@ -83,7 +83,7 @@ The README, both SKILL.md files and the output of `hermes rdy doctor` and
 - Enabled plugin skills appear in the skill index as `rdy:start` and `rdy:loop` (the
   code at 0.22.2; the developer guide says otherwise).
 - Plugins are off after install until `hermes plugins enable rdy`. MCP servers added
-  mid-session need `/reload-mcp`.
+  mid-session need `/reload mcp`.
 - Never commit `.pyc` or `__pycache__`: catalog rule 17 refuses committed bytecode.
 - A `pre_tool_call` callback that raises or runs past the hook timeout blocks the tool
   call; keep that callback fast and free of input and output.

@@ -4,7 +4,8 @@ It refuses without a terminal, lists every change, and makes them only on a
 typed yes, each through a Hermes command with an argument list and no shell. It
 stops at the first step that fails and says what was and was not done. It never
 enables or disables a plugin, never touches Hermes's approval settings and
-writes no credential.
+writes no credential. Before it lists the changes it may ask rdy, as doctor
+does, whether a folder is a project.
 
 Hermes imports, all public: hermes_cli.config (load_config, read_raw_config),
 hermes_cli.chat_launch (hermes_command) and hermes_constants.
@@ -20,7 +21,7 @@ import subprocess
 import sys
 from typing import Any, Callable, NamedTuple, Optional
 
-from . import cli
+from . import cli, rulesets
 
 _ENV_NAME = "RDY_ACTOR"
 _STORES_KEY = "plugins.entries.rdy.settings.stores"
@@ -49,13 +50,21 @@ def _raw(*path: str) -> Any:
 
 def _server_ready(name: str) -> bool:
     entry = _raw("mcp_servers", name)
-    return isinstance(entry, dict) and str(entry.get("enabled", True)).lower() != "false"
+    return isinstance(entry, dict) and cli.server_on(entry)
+
+
+def _store_folder(value: Optional[str]) -> Optional[str]:
+    """The folder --store names, or None when it is not a folder that exists."""
+    if value is None or not value.strip():
+        return None
+    folder = os.path.abspath(os.path.expanduser(value))
+    return folder if os.path.isdir(folder) else None
 
 
 def _store_entry(value: str, program: str, server: str) -> dict:
     """The stores entry for --store: an rdy project folder or a command."""
-    folder = os.path.abspath(os.path.expanduser(value))
-    if value.strip() and os.path.isdir(folder):
+    folder = _store_folder(value)
+    if folder:
         name = os.path.basename(folder.rstrip(os.sep)) or server
         return {"name": name, "server": server, "command": [program, "--project", folder]}
     try:
@@ -91,7 +100,78 @@ def _actor_steps(actor: str, steps: list, notes: list) -> None:
             lambda: _raw("terminal", "env_passthrough") == wanted))
 
 
-def plan(program: str, actor: str, store: Optional[str]) -> tuple:
+def _with_project(args: list, folder: str) -> list:
+    """args with the folder in place of ${workspaceFolder} after --project."""
+    new: list = []
+    for item in args:
+        if item == cli.WORKSPACE and new and new[-1] == "--project":
+            item = folder
+        elif item == f"--project={cli.WORKSPACE}":
+            item = f"--project={folder}"
+        new.append(item)
+    return new
+
+
+def _folder_change(program: str, actor: str, timeout: int, config: dict, server: str,
+                   args: Any, store_folder: Optional[str]) -> tuple:
+    """(which folder, the arguments with its path, None) for the folder rdy
+    starts in, or (None, None, a note) when they stay as they are. args: the
+    entry's arguments as written, or as this run adds them. A path or a
+    terminal.cwd that the person set stays. The path goes in the MCP entry and not in terminal.cwd,
+    which would also move the terminal of messaging chats."""
+    _, entry = cli.find_server(config, program)
+    if cli._fixed_project((entry or {}).get("args")):
+        return None, None, (f"The MCP server {server} has a project's path already. "
+                            "It stays as it is.")
+    by_hand = "\n".join([
+        "Set the folder rdy starts in yourself. Do one of these:",
+        *cli.folder_choices(cli.hermes_words(cli._profile_name())),
+        "Then type /reload mcp in a session.",
+    ])
+    if not cli._keeps_workspace(args):
+        return None, None, (f"The MCP server {server} has no '{cli.WORKSPACE}' after "
+                            f"--project, so its arguments stay as they are.\n{by_hand}")
+
+    if cli._terminal_cwd(config):
+        return None, None, ("terminal.cwd is set already. It stays as it is, and rdy "
+                            "starts in that folder.")
+    folder = store_folder or os.getcwd()
+    which = "the --store folder" if store_folder else "this folder"
+    try:
+        answer, reason = cli._ask_project(program, folder, timeout, actor)
+    except Exception as exc:
+        answer, reason = None, f"it could not be asked ({type(exc).__name__})"
+    if answer is None:
+        return None, None, f"Not known whether {which} is an rdy project: {reason}.\n{by_hand}"
+    if not answer:
+        return None, None, f"rdy could not open {which} as a project.\n{by_hand}"
+    # Hermes would read ${...} in the path as a reference.
+    if "${" in folder or not folder.isprintable():
+        return None, None, f"The path of {which} cannot be written into the entry.\n{by_hand}"
+    return which, _with_project([str(item) for item in args], folder), None
+
+
+def _add_step(program: str, actor: str, server: str, args: list,
+              which: Optional[str]) -> Step:
+    """The hermes mcp add step. which: the folder whose path is in args, if this
+    run put it there."""
+    text = f"Add the MCP server {server} to mcp_servers"
+    if which:
+        text += (f", with the path of {which} after --project. rdy is started once to check "
+                 "it, and then starts in that folder for every chat of this profile, "
+                 "wherever the chat is started.")
+    else:
+        text += ". rdy is started once to check it."
+    env = ["--env", f"{_ENV_NAME}={actor}"] if actor else []
+    return Step(
+        text,
+        ["mcp", "add", server, "--command", program, *env, "--args", *args],
+        lambda: _server_ready(server) and (
+            not which or _raw("mcp_servers", server, "args") == args))
+
+
+def plan(program: str, actor: str, store: Optional[str],
+         timeout: int = rulesets.DEFAULT_TIMEOUT) -> tuple:
     """(steps, notes)."""
     from hermes_cli.config import load_config
 
@@ -99,19 +179,38 @@ def plan(program: str, actor: str, store: Optional[str]) -> tuple:
     name, entry = cli.find_server(config, program)
     steps, notes = [], []
     server = name or "rdy"
-    if entry is None or str(entry.get("enabled", True)).lower() == "false":
-        text = f"Add the MCP server {server} to mcp_servers. rdy is started once to check it."
-        if entry is not None:
-            text = (f"Add the MCP server {server} again, because it is turned off. "
-                    "Hermes asks before it replaces the entry.")
-        env = ["--env", f"{_ENV_NAME}={actor}"] if actor else []
-        steps.append(Step(
-            text,
-            ["mcp", "add", server, "--command", program, *env,
-             "--args", "mcp", "--project", cli.WORKSPACE],
-            lambda: _server_ready(server)))
+    # An entry that is turned off is not added again: hermes mcp add would write
+    # a new one and lose what the person set in it.
+    add = entry is None
+    if add:
+        args = ["mcp", "--project", cli.WORKSPACE]
     else:
-        notes.append(f"The MCP server {server} is there already and stays as it is.")
+        args = _raw("mcp_servers", server, "args")
+        notes.append(f"The MCP server {server} is there already and is not added again.")
+
+    which, wanted, note = _folder_change(program, actor, timeout, config, server, args,
+                                         _store_folder(store))
+    if note:
+        notes.append(note)
+
+    if add:
+        # With a known folder, one command writes the whole entry: a running
+        # gateway never reads it with ${workspaceFolder} still in it.
+        steps.append(_add_step(program, actor, server, wanted or args, which))
+    elif wanted:
+        steps.append(Step(
+            f"Put the path of {which} in place of '{cli.WORKSPACE}' in the MCP server "
+            f"{server}. rdy then starts in that folder for every chat of this profile, "
+            "wherever the chat is started.",
+            ["config", "set", f"mcp_servers.{server}.args",
+             json.dumps(wanted, ensure_ascii=False)],
+            lambda: _raw("mcp_servers", server, "args") == wanted))
+    # After the path, so that a running gateway never reads the entry half done.
+    if not add and not cli.server_on(entry):
+        steps.append(Step(
+            f"Turn the MCP server {server} on. Its other settings stay.",
+            ["config", "set", f"mcp_servers.{server}.enabled", "true"],
+            lambda: _server_ready(server)))
 
     if actor:
         _actor_steps(actor, steps, notes)
@@ -134,6 +233,11 @@ def plan(program: str, actor: str, store: Optional[str]) -> tuple:
     return steps, notes
 
 
+def _words() -> str:
+    """The start of a hermes command a person can paste for this profile."""
+    return cli.hermes_words(cli._profile_name())
+
+
 def _hermes() -> list:
     """The command that runs this Hermes. The profile in use goes to it as
     HERMES_HOME (_environment); the default one also needs -p, or Hermes would
@@ -145,8 +249,8 @@ def _hermes() -> list:
     except Exception:
         found = shutil.which("hermes")
         if not found:
-            raise Stop("The hermes program was not found. Use hermes rdy setup and add the "
-                       "lines yourself.")
+            raise Stop(f"The hermes program was not found. Use {_words()} rdy setup and add "
+                       "the lines yourself.")
         command = [found]
     return [*command, "-p", "default"] if cli._profile_name() == "default" else command
 
@@ -169,10 +273,11 @@ def _report(done: list, failed: Step, left: list) -> None:
         print(f"{label}:" if steps else f"{label}: nothing")
         for step in steps:
             print(f"  - {step.text}")
-    print("The failed step may have changed something. Run hermes rdy doctor to see.")
+    print(f"The failed step may have changed something. Run {_words()} rdy doctor to see.")
 
 
-def run(program: str, actor: str, store: Optional[str] = None) -> int:
+def run(program: str, actor: str, store: Optional[str] = None,
+        timeout: int = rulesets.DEFAULT_TIMEOUT) -> int:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         print("Run this yourself in a terminal. Nothing was changed.")
         return 1
@@ -182,14 +287,15 @@ def run(program: str, actor: str, store: Optional[str] = None) -> int:
         return 1
     try:
         hermes = _hermes()
-        steps, notes = plan(program, actor, store)
+        steps, notes = plan(program, actor, store, timeout)
     except Stop as stop:
         print(f"{stop} Nothing was changed.")
         return 1
 
+    words = _words()
     print("hermes rdy setup --apply will make these changes:\n")
     for number, step in enumerate(steps, 1):
-        print(f"{number}. {step.text}\n   hermes {shlex.join(step.args)}")
+        print(f"{number}. {step.text}\n   {words} {shlex.join(step.args)}")
     for note in notes:
         print(f"\n{note}")
     print()
@@ -210,5 +316,11 @@ def run(program: str, actor: str, store: Optional[str] = None) -> int:
         if not good:
             _report(steps[:index], step, steps[index + 1:])
             return 1
-    print("\nAll changes are made. Now the check:\n")
+    print("\nAll changes are made. A running Hermes gateway checks the MCP entries on its "
+          "own, about once a minute.\nA chat that you start before the gateway has taken the "
+          "change up has no rdy tools:\nwait about a minute, or type /reload mcp, and then "
+          "start a new chat.\n"
+          "A server that failed to start before can wait longer for its next try.\n"
+          "To have a change at once, type /reload mcp in a session.")
+    print("Now the check:\n")
     return _call([*hermes, "rdy", "doctor"])

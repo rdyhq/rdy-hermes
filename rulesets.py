@@ -68,6 +68,13 @@ BOUND = (
     "run, do not call it again; repeat step 1."
 )
 
+# For a session with no rdy tools: the person hears of it. {hermes}: the
+# command's start for this profile.
+NO_TOOLS = (
+    "If tool_search finds no rdy tools at all, tell the person that rdy's tools are not in "
+    "this session, and name {hermes} rdy doctor and /reload mcp."
+)
+
 # rdy refuses a whole load call over one id of another form.
 _LOAD_ID = re.compile(
     r"(?:(?:person|project):[A-Za-z]{1,3}-[0-9A-HJKMNP-TV-Z]{5}"
@@ -89,6 +96,7 @@ class Settings(NamedTuple):
     actor: str
     load: list
     program: str
+    hermes: str = "hermes"  # the start of a hermes command for this profile
 
 
 def usable_session_id(value: Any) -> str:
@@ -440,6 +448,8 @@ def _render(blocks: list, settings: Settings, child: bool, menus: dict, known: d
                 menu.extend(menus[index])
         lines.extend(_step_lines(block, settings, menu,
                                  block_load(block, settings.load, known)))
+    if not child:
+        lines.append(NO_TOOLS.format(hermes=settings.hermes))
     return "\n".join(lines)
 
 

@@ -29,6 +29,7 @@ def facts(**changes):
         "config": GOOD_CONFIG,
         "env_actor_ok": True,
         "hermes_md": False,
+        "project": {"at": "terminal_cwd", "answer": True, "reason": None},
     }
     base.update(changes)
     return base
@@ -38,7 +39,7 @@ def test_doctor_all_ok():
     lines, code = cli.doctor_lines(facts())
     assert code == 0
     assert not any(line.strip().startswith("missing") for line in lines)
-    assert sum(1 for line in lines if line.strip().startswith("ok")) == 7
+    assert sum(1 for line in lines if line.strip().startswith("ok")) == 8
     assert lines[-1].startswith("All set.")
 
 
@@ -145,6 +146,44 @@ def test_setup_prints_the_exact_line():
     assert "       - RDY_ACTOR" in lines
     line = next(l for l in lines if "mcp add" in l)
     assert line.index("--env") < line.index("--args")
+
+
+def test_setup_prints_the_folder_step():
+    lines, _ = cli.setup_lines("rdy", "garden", None)
+    text = " ".join(" ".join(lines).split())
+    assert "Set the folder rdy starts in." in text
+    assert "hermes -p garden config set terminal.cwd /path/to/project" in text
+    assert "Chats from messaging platforms then also start their terminal there" in text
+    assert "put the project's own path in place of '${workspaceFolder}'" in text
+    assert ("a new session does not connect rdy by itself; a running Hermes picks up the "
+            "change within minutes") in text
+    assert ("One rdy entry serves one project. For a second project, use another profile or "
+            "change the folder. Do one of these:") in text
+    assert "older Hermes" not in text
+
+
+@pytest.mark.parametrize("profile, hermes", [("garden", "hermes -p garden"), (None, "hermes")])
+def test_setup_says_to_check_the_same_profile(profile, hermes):
+    lines, _ = cli.setup_lines("rdy", profile, None)
+    assert lines[1].endswith(f"then check with {hermes} rdy doctor.")
+
+
+@pytest.mark.parametrize("off", [
+    {"enabled": False}, {"enabled": "false"}, {"enabled": " Off "}, {"enabled": "no"},
+    {"enabled": 0}, {"disabled": True}, {"disabled": "true"}])
+def test_doctor_knows_every_way_a_server_is_turned_off(off):
+    server = dict(GOOD_CONFIG["mcp_servers"]["rdy"], **off)
+    lines, code = cli.doctor_lines(facts(config=dict(GOOD_CONFIG, mcp_servers={"rdy": server})))
+    assert code == 1 and any("turned off" in line for line in lines)
+
+
+@pytest.mark.parametrize("on", [
+    {}, {"enabled": True}, {"enabled": "true"}, {"enabled": 1}, {"disabled": False},
+    {"disabled": "false"}])
+def test_doctor_takes_a_server_that_is_on(on):
+    server = dict(GOOD_CONFIG["mcp_servers"]["rdy"], **on)
+    _, code = cli.doctor_lines(facts(config=dict(GOOD_CONFIG, mcp_servers={"rdy": server})))
+    assert code == 0
 
 
 def test_setup_names_a_profile_and_a_custom_program():

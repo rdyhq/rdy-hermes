@@ -42,6 +42,7 @@ def register(ctx: Any) -> None:
             actor=actor,
             load=rulesets.parse_load(ctx.get_config("load", [])),
             program=program,
+            hermes=cli.hermes_words(cli._profile_name()),
         )
 
     section = rulesets.Section(read_settings)
@@ -99,5 +100,6 @@ def register(ctx: Any) -> None:
             actor=actor, check_stores=section.check_stores,
             store_servers=section.store_servers,
             status=lambda: status.status_lines(read_settings),
-            apply=lambda store: apply.run(program, actor, store)),
+            apply=lambda store: apply.run(program, actor, store, read_settings().timeout),
+            timeout=lambda: read_settings().timeout),
     )

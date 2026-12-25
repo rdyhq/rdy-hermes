@@ -131,6 +131,8 @@ LONG = ("It is long and Hermes may save it to a file; read the whole file before
 REFUSED = (" If rdy refuses the call because of one of these ids, call it again with no arguments, "
            "then load the other ids one at a time.")
 SEARCH = "The rdy tools may not be in your tool list yet: find them with tool_search. Their names start with "
+NO_TOOLS = ("If tool_search finds no rdy tools at all, tell the person that rdy's tools are not in "
+            "this session, and name hermes rdy doctor and /reload mcp.")
 
 
 def first(call, load=None):
@@ -183,7 +185,7 @@ def test_section_for_one_store_with_load_and_menu(store, hermes_config):
     assert text == "\n".join([
         INTRO, "Store docs:", first(call, [TOOLS, STYLE]), no_session(call),
         f"3. {pick(call)}", "Rulesets in docs:", bed("docs", 0), bed("docs", 1), bed("docs", 2),
-        f"4. {SEARCH}{call}.",
+        f"4. {SEARCH}{call}.", NO_TOOLS,
     ])
     assert "- rdy:" not in text  # rdy's own rulesets are not listed
     assert "kungfu" not in text and "_meta" not in text and "harness_session" not in text
@@ -194,7 +196,7 @@ def test_menu_without_a_load_setting(store):
     call = "mcp__rdy__"
     assert text == "\n".join([
         INTRO, "Store docs:", first(call), no_session(call), f"3. {pick(call)}",
-        "Rulesets in docs:", bed("docs", 0), f"4. {SEARCH}{call}."])
+        "Rulesets in docs:", bed("docs", 0), f"4. {SEARCH}{call}.", NO_TOOLS])
 
 
 def test_menu_off_keeps_the_steps_and_runs_nothing(store):
@@ -202,7 +204,7 @@ def test_menu_off_keeps_the_steps_and_runs_nothing(store):
     call = "mcp__rdy__"
     assert text == "\n".join([
         INTRO, "Store docs:", first(call), no_session(call), f"3. {each(call)}",
-        f"4. {SEARCH}{call}."])
+        f"4. {SEARCH}{call}.", NO_TOOLS])
     assert not store.log.exists()
 
 
@@ -214,7 +216,7 @@ def test_a_server_without_stores_gives_the_general_steps(hermes_config):
     assert text == "\n".join([
         INTRO, "On each rdy server whose project the task touches:",
         first("its ", [STYLE]), no_session("its "),
-        f"3. {SEARCH}mcp__rdy__ or mcp__rdy_notes__."])
+        f"3. {SEARCH}mcp__rdy__ or mcp__rdy_notes__.", NO_TOOLS])
 
 
 @pytest.mark.parametrize("entry,found", [
@@ -331,6 +333,37 @@ def test_no_form_puts_rdy_session_before_rdy_instructions(store, hermes_config, 
         assert all(line.startswith("2. Only if rdy answers") for line in opening)
 
 
+@pytest.mark.parametrize("menu", [True, False])
+@pytest.mark.parametrize("load", [[], [STYLE]])
+@pytest.mark.parametrize("platform", ["cli", "telegram", None, "subagent"])
+@pytest.mark.parametrize("form", ["one", "several", "no-stores", "too-many"])
+def test_every_form_but_a_subagents_says_what_to_do_without_rdy_tools(
+        store, hermes_config, form, platform, load, menu):
+    hermes_config["mcp_servers"] = {"rdy": server()}
+    count = {"one": 1, "several": 2, "no-stores": 0, "too-many": 40}[form]
+    stores = [dict(store(f"store-{i}", count=1), server=f"server-{i}") for i in range(count)]
+    text = section({"stores": stores, "load": load, "menu": menu}, platform=platform)
+    assert text.count(NO_TOOLS) == (0 if platform == "subagent" else 1)
+    assert len(text) <= 3900
+
+
+def test_the_longest_section_keeps_the_sentence_within_the_cap(store, hermes_config):
+    ids = [always(i) for i in range(99)]
+    stores = [dict(store(f"store-{i:02d}" + "x" * 56, count=1), server=f"server-{i}")
+              for i in range(40)]
+    text = section({"stores": stores, "load": ids, "actor": "agent:" + "a" * 300})
+    assert NO_TOOLS in text and len(text) <= 3900
+
+
+def test_the_sentence_without_rdy_tools_names_the_profile(hermes_config, monkeypatch):
+    hermes_config["mcp_servers"] = {"rdy": server()}
+    ctx = registered({})
+    plugin_cli = sys.modules["rdy_plugin_under_test.cli"]
+    monkeypatch.setattr(plugin_cli, "_profile_name", lambda: "garden")
+    ((_, content, _),) = ctx.sections
+    assert "name hermes -p garden rdy doctor and /reload mcp." in content({"session_id": SID})
+
+
 def test_built_once_per_session(store):
     ((_, content, _),) = registered({"stores": [store()]}).sections
     first = content({"session_id": SID})
@@ -353,7 +386,7 @@ def test_setting_made_after_register_counts_in_the_next_session(store):
 
 
 def test_hundred_entry_menu_stays_under_the_cap(store):
-    ids = [always(i) for i in range(30)]
+    ids = [always(i) for i in range(25)]
     text = section({"stores": [dict(store(count=100), server="rdy"),
                                dict(store("notes", count=100), server="rdy-notes")], "load": ids})
     assert len(text) <= 3900

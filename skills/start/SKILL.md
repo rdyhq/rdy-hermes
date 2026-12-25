@@ -22,11 +22,20 @@ what you may do; call `rdy_instructions`.
 1. Check the setup. Run `hermes rdy doctor` in the terminal.
    - If it says the rdy program is not found, stop. Tell the person to install rdy
      from its official install page. Do nothing else.
-   - If any other line says missing, show the person that line and its fix, then stop.
-2. Check for a project. Run `rdy status` in the terminal, in the project folder.
-   - If there is no rdy project, ask: "Make an rdy project in this folder (rdy init)?"
-     Run `rdy init` only after a yes.
-   - Then ask the person to type `/reload-mcp`, so the rdy server opens the new project.
+   - If any other line says missing, show the person that line and its fix, then
+     stop. One exception: if the only missing line says that terminal.cwd's folder
+     is not one rdy can open, and that is this project folder, go on to step 2.
+2. Check the project and the folder rdy starts in. Hermes starts rdy in one folder
+   for the whole profile. Run `hermes config get mcp_servers.rdy.args` and
+   `hermes config get terminal.cwd`: the path after --project counts, else
+   terminal.cwd.
+   - If that is not this project folder, or neither is set, tell the person that the
+     rdy tools do not open this project. Show them the two ways to set the folder
+     that `hermes rdy setup` prints, then stop.
+   - Run `rdy status` in the terminal, in the project folder. If there is no rdy
+     project, ask: "Make an rdy project in this folder (rdy init)?" Run `rdy init`
+     only after a yes. Then ask the person to type `/reload mcp`, so the rdy server
+     opens the new project.
 3. Add rdy's note for agents. Ask: "rdy setup makes your own empty rules project if
    you have none, and adds a three-line note at the top of CLAUDE.md and AGENTS.md
    that tells agents to call rdy_session and rdy_instructions. Run it?"

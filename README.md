@@ -49,7 +49,7 @@ plugin adds no tools of its own.
 
 ## Requirements
 
-- Hermes Agent 0.22.2 or newer.
+- Hermes Agent 0.23.6 or newer.
 - rdy 0.54.0 or newer, installed separately from rdy's official install page. The
   plugin never installs or downloads rdy.
 - Linux or macOS.
@@ -73,12 +73,15 @@ plugin adds no tools of its own.
    hermes plugins enable rdy
    ```
 
-3. Check that it loaded: `hermes plugins list` shows rdy as enabled, with 5 hooks.
+3. Check that it loaded: `hermes plugins list` shows rdy as enabled, with its
+   version.
 
 ## Connect Hermes to rdy
 
 Run `hermes rdy setup`. It prints three things to add. You can add them
-yourself, or let [setup make the changes](#let-setup-make-the-changes).
+yourself, or let [setup make the changes](#let-setup-make-the-changes). For a
+named profile, put `-p <profile>` after `hermes` in every `hermes` command of the
+setup.
 
 1. **The rdy MCP server.** In a folder that is already an rdy project (no
    project yet? run `rdy init` there first), run this line exactly as printed:
@@ -92,6 +95,23 @@ yourself, or let [setup make the changes](#let-setup-make-the-changes).
    Keep the single quotes: without them the shell empties `${workspaceFolder}`
    before Hermes sees it. `--env` must come before `--args`, because `--args`
    takes the rest of the line. Hermes may offer a tool picker. Keep every tool.
+
+   **Set the folder rdy starts in.** Hermes runs your chats in a gateway, also a
+   chat you start in a terminal, and it starts a gateway when none is running. The
+   gateway starts rdy once for the profile, not once for each chat.
+   `${workspaceFolder}` is then the `terminal.cwd` setting or, when that is not
+   set, the gateway's folder, usually your home folder. The folder you start a
+   chat in does not count. If the folder is not an rdy project, the agent gets no
+   rdy tools. One rdy entry serves one project. For a second project, use another
+   profile or change the folder. Do one of these:
+
+   - set `terminal.cwd` to the project's folder with
+     `hermes config set terminal.cwd /path/to/project`. Chats from messaging
+     platforms then also start their terminal there;
+   - or put the project's own path in place of `${workspaceFolder}` in the rdy
+     entry under `mcp_servers` in your profile's `config.yaml`.
+
+   Then type `/reload mcp` in a session. Hermes asks before it reloads.
 
 2. **One line in your profile's `.env`:**
 
@@ -107,7 +127,8 @@ yourself, or let [setup make the changes](#let-setup-make-the-changes).
        - RDY_ACTOR
    ```
 
-Then type `/reload-mcp` in a session, or start a new one, and run
+Then type `/reload mcp` in a session (a new session does not connect rdy by
+itself; a running Hermes picks up the change within minutes), and run
 `hermes rdy doctor`:
 
 ```
@@ -116,7 +137,7 @@ rdy for Hermes: doctor
   ok       rdy 0.54.0 found (needs 0.54.0 or newer)
   ok       rdy MCP server entry
   ok       RDY_ACTOR=agent:hermes on the rdy MCP server
-  ok       --project '${workspaceFolder}' kept in the server's arguments
+  ok       --project's folder in the server's arguments is an rdy project
   ok       RDY_ACTOR=agent:hermes in this profile's environment (.env)
   ok       RDY_ACTOR in terminal.env_passthrough
   ok       rdy plugin enabled
@@ -124,6 +145,27 @@ rdy for Hermes: doctor
 
 All set. The agent can use rdy.
 ```
+
+This is the output after a complete setup, with the project's own path in the MCP
+entry, as `setup --apply` writes it.
+
+Doctor reads the setup; it does not ask the running Hermes whether rdy is
+connected.
+
+- With the project's own path in the MCP entry, doctor checks that folder. One
+  row for it takes the place of the `${workspaceFolder}` row and the folder row.
+- With `${workspaceFolder}` kept and `terminal.cwd` set to an absolute path,
+  doctor checks that folder. If rdy cannot open it as a project, the row says
+  `missing`.
+- With neither set, doctor always warns that `terminal.cwd` is not set, because
+  the gateway starts rdy in its own folder, usually your home folder. A row also
+  says whether the folder doctor runs in is an rdy project. That folder does not
+  decide where rdy starts.
+
+When rdy does not answer within `timeout_seconds`, the folder's row is a `warn`.
+Doctor says "All set" only when nothing is missing, no folder or `terminal.cwd`
+row warns and the `actor` setting is not empty. Otherwise its last lines say what is
+not right or not known.
 
 **Why steps 2 and 3 matter.** The MCP entry's `env` reaches only the MCP
 server. Steps 2 and 3 give the agent's terminal and code runs the same agent
@@ -140,25 +182,44 @@ Run it in a terminal, inside an rdy project. It changes your Hermes config, so i
 refuses without a terminal. It lists every change and asks
 `Make these changes? [y/N]`. Only after you type yes does it:
 
-1. add rdy's MCP server with `hermes mcp add`, when there is none or it is turned
-   off (Hermes may offer a tool picker, and asks before it replaces an entry);
-2. set `RDY_ACTOR` in the profile's `.env` with `hermes config set`, replacing
+1. add rdy's MCP server with `hermes mcp add`, when there is none (Hermes may
+   offer a tool picker). The same command puts the project's path after
+   `--project`, so rdy starts in that folder for every chat of the profile,
+   wherever the chat is started. The project is the `--store` folder, else the
+   folder you run it in;
+2. in an rdy entry that is there already, turned on or off, with
+   `${workspaceFolder}`, put that path in its place with `hermes config set`,
+   with the same effect. Then it turns an entry that is off on with
+   `hermes config set`. The entry's other settings stay;
+3. set `RDY_ACTOR` in the profile's `.env` with `hermes config set`, replacing
    any value there;
-3. add `RDY_ACTOR` to `terminal.env_passthrough`;
-4. with `--store`, add that store to the `stores` setting, or replace the store
+4. add `RDY_ACTOR` to `terminal.env_passthrough`;
+5. with `--store`, add that store to the `stores` setting, or replace the store
    of the same name. `--store` takes an rdy project folder or a command.
+
+It writes the path only when rdy opens that folder as a project and neither
+`terminal.cwd` nor a path in the entry is set. It never overwrites one that you
+set. When rdy refuses the folder or does not answer, setup writes no path: an
+entry it adds keeps `${workspaceFolder}`, and it prints the two ways to set the
+folder, for you to do.
 
 Then it runs doctor. If a step fails, it stops and says what was done and what
 was not. It does not enable or disable the plugin, change any Hermes approval
 setting or write a password, key or token. It does not install rdy or run `rdy init`.
+
+A running Hermes gateway checks the MCP entries in your config on its own, about
+once a minute. A chat that you start before the gateway has taken the change up
+has no rdy tools: wait about a minute, or type `/reload mcp`, and then start a new
+chat. A server that failed to start before can wait longer for its next try. To
+have a change at once, type `/reload mcp` in a session.
 
 ## First run
 
 1. Open Hermes in your project folder and ask it to start with rdy.
 2. The agent loads `rdy:start` and runs `hermes rdy doctor`. The skill and doctor
    may come before rdy's rules are loaded.
-3. It asks before `rdy init` makes an rdy project, then asks you to type
-   `/reload-mcp`.
+3. It checks that the profile's rdy starts in this folder. It asks before
+   `rdy init` makes an rdy project, then asks you to type `/reload mcp`.
 4. It asks before `rdy setup`, which makes your own empty rules project if you
    have none, and adds a three-line note at the top of `CLAUDE.md` and `AGENTS.md`
    that tells agents to call `rdy_session` and `rdy_instructions`.
@@ -204,6 +265,8 @@ The section holds numbered steps with the real tool names of each server:
 
 Without `stores`, the steps are general ones for each rdy server. A subagent is
 told that it has not read its parent's rules and to load them itself with step 1.
+Any other agent is also told to tell you when its session has no rdy tools, and
+to name `hermes rdy doctor` and `/reload mcp`.
 
 The section is at most 3,900 characters. When the menus do not fit, menu lines
 are left out, and the stores take turns. The steps and the `load` ids stay. It is
@@ -222,7 +285,7 @@ plugins:
             command: ["rdy", "--project", "/path/to/project"]
         load: ["person:d-AB12C"]  # rulesets this profile always loads
         menu: true              # false: keep the steps, leave the menus out
-        timeout_seconds: 5      # for each store's command
+        timeout_seconds: 5      # for each store's command and doctor's question
 ```
 
 `stores`, `load`, `menu` and `timeout_seconds` are read when a session's section
@@ -255,7 +318,10 @@ answer delay a session's first prompt by the timeout each.
 
 All sessions and subagents of one Hermes profile can share one rdy connection.
 Then rdy may count a ruleset as loaded for a session that never read it, and may
-refuse a second `rdy_session`.
+refuse a second `rdy_session`. A session is
+paired when its own `rdy_session` call succeeds. On a shared
+connection rdy refuses that call when it names another actor or run than the
+first one, and a session that never makes the call is not paired.
 
 ## Status
 
@@ -288,7 +354,12 @@ What 0.3.0 does not do:
 
 ## What it runs on your machine
 
-- The local rdy program: `hermes rdy doctor` runs `rdy --version`.
+- The local rdy program: `hermes rdy doctor` runs `rdy --version`, and
+  `rdy --project <folder> --json pending` to ask whether a folder is an rdy
+  project: the path in the MCP entry, else `terminal.cwd`'s folder, else the
+  folder you run it in. `hermes rdy setup --apply` asks the same about the
+  `--store` folder, else the folder you run it in, before it lists the changes.
+  rdy may start its daemon for that folder, as other rdy commands do.
 - Each store's command with `--json pending` added, when you use `/rdy` or
   `hermes rdy status`.
 - With `hermes rdy setup --apply`, after your yes: `hermes mcp add`,
@@ -319,7 +390,7 @@ What 0.3.0 does not do:
 | `stores` | empty | Stores whose menus go in the system prompt, each `{name, server, command: [...]}`. |
 | `load` | empty | Ruleset ids this profile always loads, such as `person:d-AB12C`. An id is `person:` or `project:` with rdy's id, or `rdy:` with a name; other values are left out. So are ids that rdy does not list, when every store's menu was read. |
 | `menu` | `true` | `false` keeps the steps and leaves the menus out. |
-| `timeout_seconds` | `5` | How long to wait for each store's command. |
+| `timeout_seconds` | `5` | How long to wait for each store's command, and for doctor's question about the project folder. |
 | `actor` | `agent:hermes` | The value the plugin puts in `RDY_ACTOR` for the agent's terminal and the store commands, so rdy knows who is calling. rdy checks its form. A value with a line break or another character that cannot be printed is replaced by the default, and Hermes logs a warning. Empty: the plugin sets nothing, and rdy takes a terminal command without RDY_ACTOR as yours. |
 
 `rdy_path` and `actor` are read when the plugin loads. Restart Hermes after a
